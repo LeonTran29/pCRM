@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1f5fbf">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="pCRM">
+<title>pCRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: một cột, đăng nhập rồi hai tab (Liên hệ, Tổ chức); hộp thoại trượt từ dưới lên trên điện thoại. */
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --ink:#172033; --muted:#5a6679; --line:#dce2ec;
+  --accent:#1f5fbf; --accent-ink:#ffffff; --accent-soft:#e6eefb;
+  --good:#1b7a4d; --good-soft:#e1f3ea; --warn:#9a5b06; --warn-soft:#fbefd9; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --font:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141d; --surface:#171e2b; --ink:#e8edf5; --muted:#9aa6ba; --line:#2a3446;
+    --accent:#7fb0ff; --accent-ink:#0b1220; --accent-soft:#1c2a45;
+    --good:#6fd1a0; --good-soft:#15332a; --warn:#f0b866; --warn-soft:#3a2b12; --bad:#ff8f86; --bad-soft:#3d1c1a;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 96px}
+h1{margin:0;font-size:26px;line-height:1.2;font-weight:700;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:5px 10px;min-height:32px;font-size:13px}
+.field{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px}
+.field:focus{border-color:var(--accent)}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+label .field{color:var(--ink);font-size:15px;font-weight:400}
+textarea.field{min-height:90px;resize:vertical}
+.err{color:var(--bad);font-size:13px;margin:8px 0 0;min-height:1em}
+.hint{color:var(--muted);font-size:13px;margin:0}
+</style>
+</head>
+<body>
+
+<style>
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px 16px}
+.login form{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px 18px;display:flex;flex-direction:column;gap:12px}
+.login h1{font-size:22px}
+</style>
+<section class="login" id="login" hidden>
+  <form id="login-form" autocomplete="on">
+    <h1>pCRM</h1>
+    <p class="hint">Đăng nhập bằng tài khoản bạn tạo trong Supabase.</p>
+    <label>Email<input class="field" id="l-email" type="email" autocomplete="username" required></label>
+    <label>Mật khẩu<input class="field" id="l-pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" id="l-btn" type="submit">Đăng nhập</button>
+    <p class="err" id="login-err" role="alert"></p>
+  </form>
+</section>
+
+<style>
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--line);padding:4px;border-radius:12px;margin-bottom:14px}
+.tab{border:0;background:transparent;border-radius:9px;padding:8px;font-weight:600;color:var(--muted);cursor:pointer;min-height:38px}
+.tab[aria-selected="true"]{background:var(--surface);color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.alert b{color:var(--bad)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tools .full{grid-column:1/-1}
+</style>
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div>
+      <h1>pCRM</h1>
+      <p class="sub" id="sub">Đang tải…</p>
+    </div>
+    <button class="btn primary" id="add" type="button">+ Thêm</button>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-contacts" aria-selected="true" type="button">Liên hệ</button>
+    <button class="tab" role="tab" id="tab-orgs" aria-selected="false" type="button">Tổ chức</button>
+  </div>
+
+  <section id="pane-contacts">
+    <div class="stats" aria-label="Tóm tắt">
+      <div class="stat"><b id="s-total">0</b><span>Đang theo dõi</span></div>
+      <div class="stat" id="s-due-box"><b id="s-due">0</b><span>Đến hạn liên lạc</span></div>
+      <div class="stat"><b id="s-never">0</b><span>Chưa liên lạc lần nào</span></div>
+    </div>
+    <div class="tools">
+      <input class="field full" id="q" type="search" placeholder="Tìm tên, tổ chức, khoa, tag, ghi chú…" aria-label="Tìm liên hệ">
+      <select class="field" id="f-kind-filter" aria-label="Lọc theo loại"></select>
+      <select class="field" id="f-status-filter" aria-label="Lọc theo trạng thái">
+        <option value="open">Không gồm lưu trữ</option>
+        <option value="active">Đang liên lạc</option>
+        <option value="cool">Đã nguội</option>
+        <option value="archived">Lưu trữ</option>
+      </select>
+      <select class="field full" id="sort" aria-label="Sắp xếp">
+        <option value="next">Sắp xếp: cần liên lạc sớm nhất</option>
+        <option value="name">Sắp xếp: tên A–Z</option>
+        <option value="recent">Sắp xếp: mới liên lạc nhất</option>
+      </select>
+    </div>
+    <div class="list" id="list-contacts" aria-live="polite"></div>
+  </section>
+
+  <section id="pane-orgs" hidden>
+    <div class="tools">
+      <input class="field full" id="oq" type="search" placeholder="Tìm bệnh viện, công ty, khoa, thành phố…" aria-label="Tìm tổ chức">
+    </div>
+    <div class="list" id="list-orgs" aria-live="polite"></div>
+  </section>
+
+  <div class="bottom">
+    <button class="btn small" id="export" type="button">Xuất CSV liên hệ</button>
+    <button class="btn small" id="logout" type="button">Đăng xuất</button>
+  </div>
+</div>
+
+<style>
+.list{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card-main{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;cursor:pointer;min-width:0}
+.who{min-width:0}
+.who h3{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.who p{margin:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.dots{display:flex;gap:3px;padding-top:6px;flex:none}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.dot.on{background:var(--accent)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:500}
+.chip.plain{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;font-weight:600}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.mute{background:var(--bg);color:var(--muted);font-weight:500}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.links{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
+.links a{color:var(--accent);text-decoration:none;font-weight:500}
+.empty{text-align:center;color:var(--muted);padding:36px 12px;background:var(--surface);border:1px dashed var(--line);border-radius:14px}
+.empty b{display:block;color:var(--ink);margin-bottom:4px;font-size:16px}
+.bottom{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+</style>
+
+<style>
+.overlay{position:fixed;inset:0;background:rgba(10,15,25,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.overlay.open{display:flex}
+.overlay.top{z-index:20}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px 20px}
+@media (min-width:600px){.overlay{align-items:center}.sheet{border-radius:18px}}
+.sheet h2{margin:0 0 12px;font-size:20px}
+.sheet h3.sec{margin:18px 0 8px;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .full{grid-column:1/-1}
+@media (max-width:420px){.grid{grid-template-columns:1fr}}
+.actions{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+.actions .right{display:flex;gap:8px;margin-left:auto}
+.deptrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
+.deptrow span{min-width:0;overflow-wrap:anywhere}
+.deptrow small{display:block;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90%;text-align:center}
+</style>
+
+<div class="overlay" id="ov-contact" role="dialog" aria-modal="true" aria-labelledby="c-title">
+  <form class="sheet" id="form-contact" autocomplete="off">
+    <h2 id="c-title">Thêm người</h2>
+    <div class="grid">
+      <label class="full">Tên *<input class="field" id="f-name" required></label>
+      <label>Tổ chức<select class="field" id="f-org"></select></label>
+      <label>Khoa<select class="field" id="f-dept"></select></label>
+      <label id="w-neworg" hidden>Tên tổ chức mới<input class="field" id="f-neworg"></label>
+      <label id="w-newdept" hidden>Tên khoa mới<input class="field" id="f-newdept"></label>
+      <label class="full">Chức danh<input class="field" id="f-title"></label>
+      <label>Điện thoại<input class="field" id="f-phone" type="tel" inputmode="tel"></label>
+      <label>Email<input class="field" id="f-email" type="email" inputmode="email"></label>
+      <label>Loại<select class="field" id="f-kind"></select></label>
+      <label>Độ thân
+        <select class="field" id="f-close">
+          <option value="1">1 · Biết sơ</option>
+          <option value="2">2 · Quen</option>
+          <option value="3">3 · Thân</option>
+        </select>
+      </label>
+      <label class="full">Nguồn quen biết<input class="field" id="f-source" placeholder="Ai giới thiệu, gặp ở đâu"></label>
+      <label>Liên lạc gần nhất<input class="field" id="f-last" type="date"></label>
+      <label>Liên lạc kế tiếp<input class="field" id="f-next" type="date"></label>
+      <label>Nhịp liên lạc
+        <select class="field" id="f-freq">
+          <option value="0">Không lặp</option>
+          <option value="30">Mỗi 30 ngày</option>
+          <option value="60">Mỗi 60 ngày</option>
+          <option value="90">Mỗi 90 ngày</option>
+          <option value="180">Mỗi 6 tháng</option>
+        </select>
+      </label>
+      <label>Trạng thái
+        <select class="field" id="f-stat">
+          <option value="active">Đang liên lạc</option>
+          <option value="cool">Đã nguội</option>
+          <option value="archived">Lưu trữ</option>
+        </select>
+      </label>
+      <label class="full">Tag (cách nhau bằng dấu phẩy)<input class="field" id="f-tags" placeholder="nội soi, Cần Thơ"></label>
+      <label class="full">Ghi chú<textarea class="field" id="f-notes" placeholder="Nói chuyện về gì, họ quan tâm gì"></textarea></label>
+    </div>
+    <p class="err" id="c-err" role="alert"></p>
+    <div class="actions">
+      <button class="btn danger" id="c-del" type="button">Xoá</button>
+      <div class="right">
+        <button class="btn" id="c-cancel" type="button">Đóng</button>
+        <button class="btn primary" id="c-save" type="submit">Lưu</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div class="overlay" id="ov-org" role="dialog" aria-modal="true" aria-labelledby="o-title">
+  <div class="sheet">
+    <form id="form-org" autocomplete="off">
+      <h2 id="o-title">Thêm tổ chức</h2>
+      <div class="grid">
+        <label class="full">Tên *<input class="field" id="o-name" required placeholder="Bệnh viện Chợ Rẫy"></label>
+        <label>Loại<select class="field" id="o-kind"></select></label>
+        <label>Công lập hay tư
+          <select class="field" id="o-own">
+            <option value="">Không rõ</option>
+            <option value="Công lập">Công lập</option>
+            <option value="Tư nhân">Tư nhân</option>
+          </select>
+        </label>
+        <label>Thành phố / tỉnh<input class="field" id="o-city"></label>
+        <label>Lĩnh vực<input class="field" id="o-industry"></label>
+        <label class="full">Địa chỉ<input class="field" id="o-address"></label>
+        <label>Điện thoại tổng đài<input class="field" id="o-phone" type="tel" inputmode="tel"></label>
+        <label>Mã số thuế<input class="field" id="o-tax" inputmode="numeric"></label>
+        <label class="full">Website<input class="field" id="o-web" inputmode="url"></label>
+        <label class="full">Ghi chú<textarea class="field" id="o-notes"></textarea></label>
+      </div>
+      <p class="err" id="o-err" role="alert"></p>
+      <div class="actions">
+        <button class="btn danger" id="o-del" type="button">Xoá</button>
+        <div class="right">
+          <button class="btn" id="o-cancel" type="button">Đóng</button>
+          <button class="btn primary" id="o-save" type="submit">Lưu</button>
+        </div>
+      </div>
+    </form>
+    <div id="o-depts" hidden>
+      <h3 class="sec">Khoa</h3>
+      <div id="o-deptlist"></div>
+      <button class="btn small" id="o-adddept" type="button">+ Thêm khoa</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay top" id="ov-dept" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <form class="sheet" id="form-dept" autocomplete="off">
+    <h2 id="d-title">Thêm khoa</h2>
+    <div class="grid">
+      <label class="full">Tên khoa *<input class="field" id="d-name" required placeholder="Khoa Nội soi"></label>
+      <label>Vị trí (toà, tầng)<input class="field" id="d-loc"></label>
+      <label>Điện thoại nội bộ<input class="field" id="d-phone" type="tel" inputmode="tel"></label>
+      <label class="full">Ghi chú<textarea class="field" id="d-notes"></textarea></label>
+    </div>
+    <p class="err" id="d-err" role="alert"></p>
+    <div class="actions">
+      <button class="btn danger" id="d-del" type="button">Xoá</button>
+      <div class="right">
+        <button class="btn" id="d-cancel" type="button">Đóng</button>
+        <button class="btn primary" id="d-save" type="submit">Lưu</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
+<script>
+(function(){
+  "use strict";
+  // Khoá publishable được thiết kế để công khai trong mã web. RLS trong database mới là chốt chặn dữ liệu.
+  var SB_URL="https://tvizkfogsgypnlubccqi.supabase.co";
+  var SB_KEY="sb_publishable_79fJen1Bc-CYJOiWAW6ywA_mUVyQFTg";
+
+  var CONTACT_KINDS=["Đồng nghiệp","HR / Tuyển dụng","Khách hàng","Bạn bè","Gia đình","Khác"];
+  var ORG_KINDS=["Bệnh viện","Phòng khám","Công ty","Trường học","Khác"];
+  var STAT_LABEL={active:"Đang liên lạc",cool:"Đã nguội",archived:"Lưu trữ"};
+
+  var $=function(id){return document.getElementById(id)};
+  var S={contacts:[],orgs:[],depts:[],orgById:{},deptById:{}};
+  var tab="contacts", appShown=false;
+  var editC=null, editO=null, editD=null, confirmC=false, confirmO=false, confirmD=false;
+
+  if(!window.supabase){
+    $("login").hidden=false;
+    $("login-err").textContent="Không tải được thư viện Supabase. Kiểm tra mạng rồi tải lại trang.";
+    return;
+  }
+  var sb=window.supabase.createClient(SB_URL,SB_KEY);
+
+  /* ---------- tiện ích ---------- */
+  function pad(n){return n<10?"0"+n:""+n}
+  function ymd(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function today(){return ymd(new Date())}
+  function toDate(s){var p=s.split("-").map(Number);return new Date(p[0],p[1]-1,p[2])}
+  function addDays(s,n){var d=toDate(s);d.setDate(d.getDate()+n);return ymd(d)}
+  function diff(a,b){return Math.round((toDate(a)-toDate(b))/86400000)}
+  function fmt(s){var p=s.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function nullIfEmpty(v){v=(v||"").trim();return v===""?null:v}
+  function setSub(t){$("sub").textContent=t}
+  function toast(t){var x=$("toast");x.textContent=t;x.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){x.hidden=true},2600)}
+  function setOptions(sel,items,val){
+    sel.textContent="";
+    items.forEach(function(i){sel.appendChild(new Option(i.t,i.v))});
+    sel.value=(val==null?"":String(val));
+    if(sel.selectedIndex<0&&sel.options.length)sel.selectedIndex=0;
+  }
+  function errText(e){
+    if(!e)return "Có lỗi xảy ra.";
+    if(e.code==="23505")return "Tên này đã có rồi.";
+    if(e.code==="42501")return "Không có quyền ghi. Kiểm tra bạn đã đăng nhập đúng tài khoản.";
+    return e.message||"Có lỗi xảy ra.";
+  }
+  function telHref(p){var d=(p||"").replace(/[^\d+]/g,"");return d?"tel:"+d:null}
+  function mailOk(m){return /^[^\s@]+@[^\s@]+$/.test(m||"")}
+  function link(href,text){var a=el("a",null,text);a.href=href;a.rel="noopener";return a}
+
+  /* ---------- đăng nhập ---------- */
+  function showLogin(){$("login").hidden=false;$("app").hidden=true;appShown=false}
+  function showApp(){$("login").hidden=true;$("app").hidden=false}
+  $("login-form").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    $("login-err").textContent="";$("l-btn").disabled=true;
+    sb.auth.signInWithPassword({email:$("l-email").value.trim(),password:$("l-pass").value}).then(function(r){
+      $("l-btn").disabled=false;
+      if(r.error){
+        var m=r.error.message||"";
+        if(/invalid login/i.test(m))m="Sai email hoặc mật khẩu.";
+        else if(/not confirmed/i.test(m))m="Tài khoản chưa được xác nhận. Trong Supabase, mở Authentication, Users và xác nhận email này.";
+        $("login-err").textContent=m;
+      }
+    });
+  });
+  $("logout").addEventListener("click",function(){sb.auth.signOut()});
+  sb.auth.onAuthStateChange(function(ev,session){
+    if(session){
+      if(!appShown){appShown=true;showApp();setTimeout(loadAll,0)}
+    }else{
+      showLogin();
+    }
+  });
+
+  /* ---------- tải dữ liệu ---------- */
+  function rebuild(){
+    S.orgById={};S.deptById={};
+    S.orgs.forEach(function(o){S.orgById[o.id]=o});
+    S.depts.forEach(function(d){S.deptById[d.id]=d});
+  }
+  function loadAll(){
+    setSub("Đang tải…");
+    return Promise.all([
+      sb.from("contacts").select("*").order("name"),
+      sb.from("organizations").select("*").order("name"),
+      sb.from("departments").select("*").order("name")
+    ]).then(function(r){
+      var err=r[0].error||r[1].error||r[2].error;
+      if(err){setSub("Lỗi tải dữ liệu: "+errText(err));return}
+      S.contacts=r[0].data||[];S.orgs=r[1].data||[];S.depts=r[2].data||[];
+      rebuild();render();
+    },function(e){setSub("Lỗi mạng: "+errText(e))});
+  }
+
+  /* ---------- tab ---------- */
+  function setTab(t){
+    tab=t;
+    $("tab-contacts").setAttribute("aria-selected",t==="contacts");
+    $("tab-orgs").setAttribute("aria-selected",t==="orgs");
+    $("pane-contacts").hidden=t!=="contacts";
+    $("pane-orgs").hidden=t!=="orgs";
+    $("add").textContent=t==="contacts"?"+ Thêm người":"+ Thêm tổ chức";
+    render();
+  }
+  $("tab-contacts").addEventListener("click",function(){setTab("contacts")});
+  $("tab-orgs").addEventListener("click",function(){setTab("orgs")});
+  $("add").addEventListener("click",function(){tab==="contacts"?openContact(null):openOrg(null)});
+
+  /* ---------- danh sách liên hệ ---------- */
+  var fk=$("f-kind-filter");
+  fk.appendChild(new Option("Mọi loại",""));
+  CONTACT_KINDS.forEach(function(t){fk.appendChild(new Option(t,t))});
+
+  function unitText(c){
+    var parts=[];
+    if(c.title)parts.push(c.title);
+    var d=c.department_id?S.deptById[c.department_id]:null;
+    var o=c.organization_id?S.orgById[c.organization_id]:null;
+    if(d)parts.push(d.name);
+    if(o)parts.push(o.name);
+    return parts.join(" · ");
+  }
+  function duePill(c){
+    if(c.status!=="active")return null;
+    if(!c.next_contact)return {t:"Chưa đặt lịch",k:"mute"};
+    var d=diff(c.next_contact,today());
+    if(d<0)return {t:"Quá hạn "+(-d)+" ngày",k:"bad"};
+    if(d===0)return {t:"Liên lạc hôm nay",k:"warn"};
+    if(d<=7)return {t:"Còn "+d+" ngày",k:"warn"};
+    return {t:"Hẹn "+fmt(c.next_contact),k:"good"};
+  }
+  function lastText(c){
+    if(!c.last_contacted)return "Chưa liên lạc";
+    var d=diff(today(),c.last_contacted);
+    return d<=0?"Liên lạc hôm nay":"Liên lạc "+d+" ngày trước";
+  }
+  function visibleContacts(){
+    var q=$("q").value.trim().toLowerCase(), ty=fk.value, st=$("f-status-filter").value;
+    var out=S.contacts.filter(function(c){
+      if(ty&&c.kind!==ty)return false;
+      if(st==="open"){if(c.status==="archived")return false}else if(c.status!==st)return false;
+      if(!q)return true;
+      var o=c.organization_id?S.orgById[c.organization_id]:null, d=c.department_id?S.deptById[c.department_id]:null;
+      var hay=[c.name,c.title,c.phone,c.email,c.source,c.notes,(c.tags||[]).join(" "),o?o.name:"",d?d.name:""].join(" ").toLowerCase();
+      return hay.indexOf(q)>=0;
+    });
+    var s=$("sort").value;
+    out.sort(function(a,b){
+      if(s==="name")return a.name.localeCompare(b.name,"vi");
+      if(s==="recent")return (b.last_contacted||"").localeCompare(a.last_contacted||"")||a.name.localeCompare(b.name,"vi");
+      return (a.next_contact||"9999").localeCompare(b.next_contact||"9999")||a.name.localeCompare(b.name,"vi");
+    });
+    return out;
+  }
+  function renderContacts(){
+    var list=$("list-contacts");list.textContent="";
+    var open=S.contacts.filter(function(c){return c.status!=="archived"});
+    var t=today();
+    var due=open.filter(function(c){return c.status==="active"&&c.next_contact&&c.next_contact<=t}).length;
+    var never=open.filter(function(c){return c.status==="active"&&!c.last_contacted}).length;
+    $("s-total").textContent=open.length;$("s-due").textContent=due;$("s-never").textContent=never;
+    $("s-due-box").className="stat"+(due>0?" alert":"");
+    setSub(S.contacts.length+" người, "+S.orgs.length+" tổ chức, "+S.depts.length+" khoa");
+    var rows=visibleContacts();
+    if(!rows.length){
+      var e=el("div","empty");
+      e.appendChild(el("b",null,S.contacts.length?"Không có kết quả":"Sổ còn trống"));
+      e.appendChild(document.createTextNode(S.contacts.length?"Thử đổi từ khoá hoặc bộ lọc.":"Bấm “Thêm người” để lưu người đầu tiên."));
+      list.appendChild(e);return;
+    }
+    rows.forEach(function(c){
+      var card=el("article","card");
+      var main=el("div","card-main");main.tabIndex=0;main.setAttribute("role","button");
+      main.setAttribute("aria-label","Sửa "+c.name);
+      var who=el("div","who");who.appendChild(el("h3",null,c.name));
+      var u=unitText(c);if(u)who.appendChild(el("p",null,u));
+      main.appendChild(who);
+      var dots=el("div","dots");dots.setAttribute("aria-label","Độ thân "+(c.closeness||1)+" trên 3");
+      for(var i=1;i<=3;i++)dots.appendChild(el("span","dot"+(i<=(c.closeness||1)?" on":"")));
+      main.appendChild(dots);
+      main.addEventListener("click",function(){openContact(c)});
+      main.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openContact(c)}});
+      card.appendChild(main);
+      var meta=el("div","meta");
+      if(c.kind)meta.appendChild(el("span","chip",c.kind));
+      if(c.status!=="active")meta.appendChild(el("span","chip plain",STAT_LABEL[c.status]||c.status));
+      var p=duePill(c);if(p)meta.appendChild(el("span","pill "+p.k,p.t));
+      (c.tags||[]).forEach(function(tg){meta.appendChild(el("span","chip plain",tg))});
+      card.appendChild(meta);
+      var tel=telHref(c.phone), hasMail=mailOk(c.email);
+      if(tel||hasMail){
+        var ln=el("div","links");
+        if(tel)ln.appendChild(link(tel,"Gọi "+c.phone));
+        if(hasMail)ln.appendChild(link("mailto:"+c.email,c.email));
+        card.appendChild(ln);
+      }
+      var foot=el("div","foot");foot.appendChild(el("span",null,lastText(c)));
+      if(c.status==="active"){
+        var b=el("button","btn small","Đã liên lạc hôm nay");b.type="button";
+        b.addEventListener("click",function(){markContacted(c,b)});
+        foot.appendChild(b);
+      }
+      card.appendChild(foot);list.appendChild(card);
+    });
+  }
+  ["q","f-kind-filter","f-status-filter","sort"].forEach(function(id){
+    $(id).addEventListener("input",renderContacts);$(id).addEventListener("change",renderContacts);
+  });
+
+  function markContacted(c,btn){
+    var t=today(), f=Number(c.freq_days)||0;
+    var next=f?addDays(t,f):(c.next_contact&&c.next_contact>t?c.next_contact:null);
+    btn.disabled=true;
+    sb.from("contacts").update({last_contacted:t,next_contact:next,updated_at:new Date().toISOString()}).eq("id",c.id).then(function(r){
+      if(r.error){toast(errText(r.error));btn.disabled=false;return}
+      toast("Đã ghi liên lạc với "+c.name);loadAll();
+    });
+  }
+
+  /* ---------- danh sách tổ chức ---------- */
+  function renderOrgs(){
+    var list=$("list-orgs");list.textContent="";
+    var q=$("oq").value.trim().toLowerCase();
+    var rows=S.orgs.filter(function(o){
+      if(!q)return true;
+      var ds=S.depts.filter(function(d){return d.organization_id===o.id}).map(function(d){return d.name}).join(" ");
+      return [o.name,o.city,o.industry,o.kind,o.address,o.notes,ds].join(" ").toLowerCase().indexOf(q)>=0;
+    });
+    setSub(S.contacts.length+" người, "+S.orgs.length+" tổ chức, "+S.depts.length+" khoa");
+    if(!rows.length){
+      var e=el("div","empty");
+      e.appendChild(el("b",null,S.orgs.length?"Không có kết quả":"Chưa có tổ chức nào"));
+      e.appendChild(document.createTextNode(S.orgs.length?"Thử đổi từ khoá.":"Bấm “Thêm tổ chức” để thêm bệnh viện hoặc công ty đầu tiên."));
+      list.appendChild(e);return;
+    }
+    rows.forEach(function(o){
+      var ds=S.depts.filter(function(d){return d.organization_id===o.id});
+      var nc=S.contacts.filter(function(c){return c.organization_id===o.id}).length;
+      var card=el("article","card");
+      var main=el("div","card-main");main.tabIndex=0;main.setAttribute("role","button");
+      main.setAttribute("aria-label","Sửa "+o.name);
+      var who=el("div","who");who.appendChild(el("h3",null,o.name));
+      var sub=[o.kind,o.city].filter(Boolean).join(" · ");
+      if(sub)who.appendChild(el("p",null,sub));
+      main.appendChild(who);
+      main.addEventListener("click",function(){openOrg(o)});
+      main.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openOrg(o)}});
+      card.appendChild(main);
+      var meta=el("div","meta");
+      if(o.ownership)meta.appendChild(el("span","chip",o.ownership));
+      meta.appendChild(el("span","chip plain",nc+" người"));
+      ds.slice(0,4).forEach(function(d){meta.appendChild(el("span","chip plain",d.name))});
+      if(ds.length>4)meta.appendChild(el("span","chip plain","+"+(ds.length-4)+" khoa"));
+      card.appendChild(meta);list.appendChild(card);
+    });
+  }
+  $("oq").addEventListener("input",renderOrgs);
+  function render(){tab==="contacts"?renderContacts():renderOrgs()}
+
+  /* ---------- form liên hệ ---------- */
+  setOptions($("f-kind"),CONTACT_KINDS.map(function(k){return {v:k,t:k}}),CONTACT_KINDS[0]);
+  function fillOrgSelect(val){
+    var items=[{v:"",t:"Không có"}];
+    S.orgs.forEach(function(o){items.push({v:o.id,t:o.name})});
+    items.push({v:"__new__",t:"+ Tổ chức mới…"});
+    setOptions($("f-org"),items,val);
+  }
+  function fillDeptSelect(orgVal,val){
+    var items=[{v:"",t:"Không có"}];
+    if(orgVal&&orgVal!=="__new__"){
+      S.depts.filter(function(d){return String(d.organization_id)===String(orgVal)}).forEach(function(d){items.push({v:d.id,t:d.name})});
+    }
+    if(orgVal)items.push({v:"__new__",t:"+ Khoa mới…"});
+    setOptions($("f-dept"),items,val);
+  }
+  function syncNewFields(){
+    $("w-neworg").hidden=$("f-org").value!=="__new__";
+    $("w-newdept").hidden=$("f-dept").value!=="__new__";
+  }
+  $("f-org").addEventListener("change",function(){fillDeptSelect($("f-org").value,"");syncNewFields()});
+  $("f-dept").addEventListener("change",syncNewFields);
+
+  function openContact(c){
+    editC=c||null;confirmC=false;
+    $("c-title").textContent=c?"Sửa liên hệ":"Thêm người";
+    $("f-name").value=c?c.name:"";
+    fillOrgSelect(c&&c.organization_id?c.organization_id:"");
+    fillDeptSelect($("f-org").value,c&&c.department_id?c.department_id:"");
+    $("f-neworg").value="";$("f-newdept").value="";syncNewFields();
+    $("f-title").value=c?c.title||"":"";
+    $("f-phone").value=c?c.phone||"":"";
+    $("f-email").value=c?c.email||"":"";
+    $("f-kind").value=c&&c.kind?c.kind:CONTACT_KINDS[0];
+    $("f-close").value=String(c&&c.closeness?c.closeness:2);
+    $("f-source").value=c?c.source||"":"";
+    $("f-last").value=c?c.last_contacted||"":"";
+    $("f-next").value=c?c.next_contact||"":"";
+    $("f-freq").value=String(c&&c.freq_days?c.freq_days:0);
+    $("f-stat").value=c?c.status||"active":"active";
+    $("f-tags").value=c?(c.tags||[]).join(", "):"";
+    $("f-notes").value=c?c.notes||"":"";
+    $("c-err").textContent="";
+    $("c-del").hidden=!c;$("c-del").textContent="Xoá";
+    $("ov-contact").classList.add("open");
+    if(!c)setTimeout(function(){$("f-name").focus()},0);
+  }
+  function closeContact(){$("ov-contact").classList.remove("open");editC=null}
+  $("c-cancel").addEventListener("click",closeContact);
+  $("ov-contact").addEventListener("click",function(e){if(e.target===$("ov-contact"))closeContact()});
+
+  $("form-contact").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var name=$("f-name").value.trim();
+    if(!name){$("c-err").textContent="Cần nhập tên.";return}
+    $("c-err").textContent="";$("c-save").disabled=true;
+    var orgId=null, deptId=null;
+    var chain=Promise.resolve();
+    chain=chain.then(function(){
+      var ov=$("f-org").value;
+      if(ov==="__new__"){
+        var n=$("f-neworg").value.trim();
+        if(!n)throw new Error("Nhập tên tổ chức mới.");
+        var ex=S.orgs.filter(function(o){return o.name.toLowerCase()===n.toLowerCase()})[0];
+        if(ex){orgId=ex.id;return}
+        return sb.from("organizations").insert({name:n}).select().single().then(function(r){if(r.error)throw r.error;orgId=r.data.id});
+      }
+      if(ov)orgId=Number(ov);
+    }).then(function(){
+      var dv=$("f-dept").value;
+      if(dv==="__new__"){
+        var n=$("f-newdept").value.trim();
+        if(!n)throw new Error("Nhập tên khoa mới.");
+        if(!orgId)throw new Error("Chọn tổ chức trước khi thêm khoa.");
+        var ex=S.depts.filter(function(d){return d.organization_id===orgId&&d.name.toLowerCase()===n.toLowerCase()})[0];
+        if(ex){deptId=ex.id;return}
+        return sb.from("departments").insert({organization_id:orgId,name:n}).select().single().then(function(r){if(r.error)throw r.error;deptId=r.data.id});
+      }
+      if(dv)deptId=Number(dv);
+    }).then(function(){
+      var tags=$("f-tags").value.split(",").map(function(s){return s.trim()}).filter(Boolean);
+      var freq=Number($("f-freq").value)||0;
+      var last=$("f-last").value||null, next=$("f-next").value||null;
+      if(!next&&freq&&last)next=addDays(last,freq);
+      var row={
+        name:name,organization_id:orgId,department_id:deptId,
+        title:nullIfEmpty($("f-title").value),phone:nullIfEmpty($("f-phone").value),email:nullIfEmpty($("f-email").value),
+        kind:$("f-kind").value,closeness:Number($("f-close").value),source:nullIfEmpty($("f-source").value),
+        last_contacted:last,next_contact:next,freq_days:freq||null,status:$("f-stat").value,
+        tags:tags,notes:nullIfEmpty($("f-notes").value),updated_at:new Date().toISOString()
+      };
+      return editC?sb.from("contacts").update(row).eq("id",editC.id):sb.from("contacts").insert(row);
+    }).then(function(r){
+      if(r&&r.error)throw r.error;
+      closeContact();toast("Đã lưu");return loadAll();
+    }).catch(function(e){$("c-err").textContent=errText(e)}).then(function(){$("c-save").disabled=false});
+  });
+  $("c-del").addEventListener("click",function(){
+    if(!editC)return;
+    if(!confirmC){confirmC=true;$("c-del").textContent="Bấm lần nữa để xoá hẳn";return}
+    sb.from("contacts").delete().eq("id",editC.id).then(function(r){
+      if(r.error){$("c-err").textContent=errText(r.error);return}
+      closeContact();toast("Đã xoá");loadAll();
+    });
+  });
+
+  /* ---------- form tổ chức và khoa ---------- */
+  setOptions($("o-kind"),[{v:"",t:"Chưa chọn"}].concat(ORG_KINDS.map(function(k){return {v:k,t:k}})),"");
+  function fillOrgForm(o){
+    $("o-title").textContent=o?"Sửa tổ chức":"Thêm tổ chức";
+    $("o-name").value=o?o.name:"";
+    $("o-kind").value=o&&o.kind?o.kind:"";
+    $("o-own").value=o&&o.ownership?o.ownership:"";
+    $("o-city").value=o?o.city||"":"";
+    $("o-industry").value=o?o.industry||"":"";
+    $("o-address").value=o?o.address||"":"";
+    $("o-phone").value=o?o.phone||"":"";
+    $("o-tax").value=o?o.tax_code||"":"";
+    $("o-web").value=o?o.website||"":"";
+    $("o-notes").value=o?o.notes||"":"";
+    $("o-err").textContent="";
+    $("o-del").hidden=!o;$("o-del").textContent="Xoá";
+    $("o-depts").hidden=!o;
+    confirmO=false;
+    if(o)renderDeptList();
+  }
+  function openOrg(o){
+    editO=o||null;fillOrgForm(editO);
+    $("ov-org").classList.add("open");
+    if(!o)setTimeout(function(){$("o-name").focus()},0);
+  }
+  function closeOrg(){$("ov-org").classList.remove("open");editO=null}
+  $("o-cancel").addEventListener("click",closeOrg);
+  $("ov-org").addEventListener("click",function(e){if(e.target===$("ov-org"))closeOrg()});
+
+  function renderDeptList(){
+    var box=$("o-deptlist");box.textContent="";
+    var ds=editO?S.depts.filter(function(d){return d.organization_id===editO.id}):[];
+    if(!ds.length){box.appendChild(el("p","hint","Chưa có khoa nào."));return}
+    ds.forEach(function(d){
+      var n=S.contacts.filter(function(c){return c.department_id===d.id}).length;
+      var row=el("div","deptrow");
+      var s=el("span",null,d.name);
+      var sm=el("small",null,[d.location,d.phone,n+" người"].filter(Boolean).join(" · "));
+      s.appendChild(sm);row.appendChild(s);
+      var b=el("button","btn small","Sửa");b.type="button";
+      b.addEventListener("click",function(){openDept(d)});
+      row.appendChild(b);box.appendChild(row);
+    });
+  }
+  $("o-adddept").addEventListener("click",function(){openDept(null)});
+
+  $("form-org").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var name=$("o-name").value.trim();
+    if(!name){$("o-err").textContent="Cần nhập tên.";return}
+    $("o-err").textContent="";$("o-save").disabled=true;
+    var row={
+      name:name,kind:nullIfEmpty($("o-kind").value),ownership:nullIfEmpty($("o-own").value),
+      city:nullIfEmpty($("o-city").value),industry:nullIfEmpty($("o-industry").value),
+      address:nullIfEmpty($("o-address").value),phone:nullIfEmpty($("o-phone").value),
+      tax_code:nullIfEmpty($("o-tax").value),website:nullIfEmpty($("o-web").value),notes:nullIfEmpty($("o-notes").value)
+    };
+    var wasNew=!editO;
+    var p=editO?sb.from("organizations").update(row).eq("id",editO.id).select().single():sb.from("organizations").insert(row).select().single();
+    p.then(function(r){
+      if(r.error)throw r.error;
+      return loadAll().then(function(){
+        if(wasNew){editO=r.data;fillOrgForm(editO);toast("Đã lưu. Giờ bạn thêm khoa được.")}
+        else{closeOrg();toast("Đã lưu")}
+      });
+    }).catch(function(e){$("o-err").textContent=errText(e)}).then(function(){$("o-save").disabled=false});
+  });
+  $("o-del").addEventListener("click",function(){
+    if(!editO)return;
+    if(!confirmO){confirmO=true;$("o-del").textContent="Bấm lần nữa: xoá cả khoa của nơi này";return}
+    sb.from("organizations").delete().eq("id",editO.id).then(function(r){
+      if(r.error){$("o-err").textContent=errText(r.error);return}
+      closeOrg();toast("Đã xoá");loadAll();
+    });
+  });
+
+  function openDept(d){
+    editD=d||null;confirmD=false;
+    $("d-title").textContent=d?"Sửa khoa":"Thêm khoa";
+    $("d-name").value=d?d.name:"";
+    $("d-loc").value=d?d.location||"":"";
+    $("d-phone").value=d?d.phone||"":"";
+    $("d-notes").value=d?d.notes||"":"";
+    $("d-err").textContent="";$("d-del").hidden=!d;$("d-del").textContent="Xoá";
+    $("ov-dept").classList.add("open");
+    if(!d)setTimeout(function(){$("d-name").focus()},0);
+  }
+  function closeDept(){$("ov-dept").classList.remove("open");editD=null}
+  $("d-cancel").addEventListener("click",closeDept);
+  $("ov-dept").addEventListener("click",function(e){if(e.target===$("ov-dept"))closeDept()});
+  $("form-dept").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var name=$("d-name").value.trim();
+    if(!name){$("d-err").textContent="Cần nhập tên khoa.";return}
+    if(!editO){$("d-err").textContent="Chưa chọn tổ chức.";return}
+    $("d-err").textContent="";$("d-save").disabled=true;
+    var row={name:name,location:nullIfEmpty($("d-loc").value),phone:nullIfEmpty($("d-phone").value),notes:nullIfEmpty($("d-notes").value)};
+    var p=editD?sb.from("departments").update(row).eq("id",editD.id):sb.from("departments").insert(Object.assign({organization_id:editO.id},row));
+    p.then(function(r){
+      if(r.error)throw r.error;
+      return loadAll().then(function(){closeDept();renderDeptList();toast("Đã lưu khoa")});
+    }).catch(function(e){$("d-err").textContent=errText(e)}).then(function(){$("d-save").disabled=false});
+  });
+  $("d-del").addEventListener("click",function(){
+    if(!editD)return;
+    if(!confirmD){confirmD=true;$("d-del").textContent="Bấm lần nữa để xoá hẳn";return}
+    sb.from("departments").delete().eq("id",editD.id).then(function(r){
+      if(r.error){$("d-err").textContent=errText(r.error);return}
+      loadAll().then(function(){closeDept();renderDeptList();toast("Đã xoá khoa")});
+    });
+  });
+
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape")return;
+    if($("ov-dept").classList.contains("open"))closeDept();
+    else if($("ov-org").classList.contains("open"))closeOrg();
+    else closeContact();
+  });
+
+  /* ---------- xuất CSV ---------- */
+  function csvEsc(v){v=v==null?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+  $("export").addEventListener("click",function(){
+    var head=["Tên","Tổ chức","Khoa","Chức danh","Điện thoại","Email","Loại","Độ thân","Nguồn quen biết","Liên lạc gần nhất","Liên lạc kế tiếp","Nhịp (ngày)","Trạng thái","Tag","Ghi chú"];
+    var lines=[head.join(",")];
+    S.contacts.slice().sort(function(a,b){return a.name.localeCompare(b.name,"vi")}).forEach(function(c){
+      var o=c.organization_id?S.orgById[c.organization_id]:null, d=c.department_id?S.deptById[c.department_id]:null;
+      lines.push([c.name,o?o.name:"",d?d.name:"",c.title,c.phone,c.email,c.kind,c.closeness,c.source,c.last_contacted,c.next_contact,c.freq_days,c.status,(c.tags||[]).join("; "),c.notes].map(csvEsc).join(","));
+    });
+    var blob=new Blob(["﻿"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="so-lien-he-"+today()+".csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+  });
+
+  setTab("contacts");
+})();
+</script>
+</body>
+</html>
