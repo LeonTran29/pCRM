@@ -132,6 +132,7 @@ textarea.field{min-height:90px;resize:vertical}
 
   <div class="bottom">
     <button class="btn small" id="export" type="button">Xuất CSV liên hệ</button>
+    <button class="btn small" id="pw-open" type="button">Đổi mật khẩu</button>
     <button class="btn small" id="logout" type="button">Đăng xuất</button>
   </div>
 </div>
@@ -318,6 +319,23 @@ textarea.field{min-height:90px;resize:vertical}
   </form>
 </div>
 
+<div class="overlay top" id="ov-pw" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+  <form class="sheet" id="form-pw" autocomplete="on">
+    <h2 id="pw-title">Đổi mật khẩu</h2>
+    <div class="grid">
+      <label class="full">Mật khẩu mới (ít nhất 10 ký tự)<input class="field" id="pw-new" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label class="full">Nhập lại mật khẩu mới<input class="field" id="pw-new2" type="password" autocomplete="new-password" minlength="10" required></label>
+    </div>
+    <p class="err" id="pw-err" role="alert"></p>
+    <div class="actions">
+      <div class="right">
+        <button class="btn" id="pw-cancel" type="button">Đóng</button>
+        <button class="btn primary" id="pw-save" type="submit">Đổi mật khẩu</button>
+      </div>
+    </div>
+  </form>
+</div>
+
 <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh"></div>
 
 <div class="toast" id="toast" role="status" hidden></div>
@@ -393,6 +411,32 @@ textarea.field{min-height:90px;resize:vertical}
     });
   });
   $("logout").addEventListener("click",function(){sb.auth.signOut()});
+
+  /* ---------- đổi mật khẩu ---------- */
+  function closePw(){$("ov-pw").classList.remove("open");$("pw-new").value="";$("pw-new2").value=""}
+  $("pw-open").addEventListener("click",function(){
+    $("pw-new").value="";$("pw-new2").value="";$("pw-err").textContent="";
+    $("ov-pw").classList.add("open");setTimeout(function(){$("pw-new").focus()},0);
+  });
+  $("pw-cancel").addEventListener("click",closePw);
+  $("ov-pw").addEventListener("click",function(e){if(e.target===$("ov-pw"))closePw()});
+  $("form-pw").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var a=$("pw-new").value, b=$("pw-new2").value;
+    if(a.length<10){$("pw-err").textContent="Mật khẩu cần ít nhất 10 ký tự.";return}
+    if(a!==b){$("pw-err").textContent="Hai ô mật khẩu chưa giống nhau.";return}
+    $("pw-err").textContent="";$("pw-save").disabled=true;
+    sb.auth.updateUser({password:a}).then(function(r){
+      $("pw-save").disabled=false;
+      if(r.error){
+        var m=r.error.message||"Không đổi được mật khẩu.";
+        if(/different|same/i.test(m))m="Mật khẩu mới đang trùng mật khẩu cũ.";
+        else if(/reauth|recent/i.test(m))m="Cần đăng nhập lại rồi đổi. Bấm Đăng xuất, đăng nhập lại, rồi thử lần nữa.";
+        $("pw-err").textContent=m;return;
+      }
+      closePw();toast("Đã đổi mật khẩu");
+    },function(e){$("pw-save").disabled=false;$("pw-err").textContent=errText(e)});
+  });
   sb.auth.onAuthStateChange(function(ev,session){
     uid=session&&session.user?session.user.id:null;
     if(session){
@@ -940,7 +984,8 @@ textarea.field{min-height:90px;resize:vertical}
 
   document.addEventListener("keydown",function(e){
     if(e.key!=="Escape")return;
-    if($("lightbox").classList.contains("open"))$("lightbox").classList.remove("open");
+    if($("ov-pw").classList.contains("open"))closePw();
+    else if($("lightbox").classList.contains("open"))$("lightbox").classList.remove("open");
     else if($("ov-dept").classList.contains("open"))closeDept();
     else if($("ov-org").classList.contains("open"))closeOrg();
     else closeContact();
