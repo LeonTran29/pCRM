@@ -160,6 +160,19 @@ textarea.field{min-height:90px;resize:vertical}
 .empty{text-align:center;color:var(--muted);padding:36px 12px;background:var(--surface);border:1px dashed var(--line);border-radius:14px}
 .empty b{display:block;color:var(--ink);margin-bottom:4px;font-size:16px}
 .bottom{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.who{flex:1}
+.who p.feat{font-size:12.5px;margin-top:2px}
+.avatar{width:48px;height:48px;border-radius:50%;flex:none;overflow:hidden;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block}
+.avatar.has{cursor:zoom-in}
+.avatar.big{width:96px;height:96px;font-size:32px}
+.photo-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.photo-btns{display:flex;gap:8px;flex-wrap:wrap}
+.lightbox{position:fixed;inset:0;background:rgba(10,15,25,.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:25;padding:16px;cursor:zoom-out}
+.lightbox.open{display:flex}
+.lightbox img{max-width:100%;max-height:78vh;border-radius:12px;object-fit:contain}
+.lightbox p{margin:0;color:#fff;font-weight:600;text-align:center}
+.lightbox small{display:block;color:#c9d2e0;font-weight:400}
 </style>
 
 <style>
@@ -185,6 +198,16 @@ textarea.field{min-height:90px;resize:vertical}
   <form class="sheet" id="form-contact" autocomplete="off">
     <h2 id="c-title">Thêm người</h2>
     <div class="grid">
+      <div class="full photo-row">
+        <div class="avatar big" id="p-prev" aria-label="Ảnh khuôn mặt"></div>
+        <div class="photo-btns">
+          <button class="btn small" id="p-cam" type="button">Chụp ảnh</button>
+          <button class="btn small" id="p-pick" type="button">Chọn ảnh</button>
+          <button class="btn small danger" id="p-clear" type="button" hidden>Bỏ ảnh</button>
+        </div>
+        <input type="file" id="p-file-cam" accept="image/*" capture="environment" hidden>
+        <input type="file" id="p-file" accept="image/*" hidden>
+      </div>
       <label class="full">Tên *<input class="field" id="f-name" required></label>
       <label>Tổ chức<select class="field" id="f-org"></select></label>
       <label>Khoa<select class="field" id="f-dept"></select></label>
@@ -202,6 +225,8 @@ textarea.field{min-height:90px;resize:vertical}
         </select>
       </label>
       <label class="full">Nguồn quen biết<input class="field" id="f-source" placeholder="Ai giới thiệu, gặp ở đâu"></label>
+      <label class="full">Đặc điểm nhận dạng<input class="field" id="f-feat" placeholder="Kính cận, cao, giọng miền Tây, hay mặc áo xanh"></label>
+      <label>Gặp lần đầu<input class="field" id="f-met" type="date"></label>
       <label>Liên lạc gần nhất<input class="field" id="f-last" type="date"></label>
       <label>Liên lạc kế tiếp<input class="field" id="f-next" type="date"></label>
       <label>Nhịp liên lạc
@@ -293,6 +318,8 @@ textarea.field{min-height:90px;resize:vertical}
   </form>
 </div>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh"></div>
+
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
@@ -308,8 +335,10 @@ textarea.field{min-height:90px;resize:vertical}
   var STAT_LABEL={active:"Đang liên lạc",cool:"Đã nguội",archived:"Lưu trữ"};
 
   var $=function(id){return document.getElementById(id)};
-  var S={contacts:[],orgs:[],depts:[],orgById:{},deptById:{}};
-  var tab="contacts", appShown=false;
+  var BUCKET="contact-photos";
+  var S={contacts:[],orgs:[],depts:[],orgById:{},deptById:{},urls:{}};
+  var tab="contacts", appShown=false, uid=null;
+  var photoBlob=null, photoCleared=false, photoObj=null;
   var editC=null, editO=null, editD=null, confirmC=false, confirmO=false, confirmD=false;
 
   if(!window.supabase){
@@ -365,6 +394,7 @@ textarea.field{min-height:90px;resize:vertical}
   });
   $("logout").addEventListener("click",function(){sb.auth.signOut()});
   sb.auth.onAuthStateChange(function(ev,session){
+    uid=session&&session.user?session.user.id:null;
     if(session){
       if(!appShown){appShown=true;showApp();setTimeout(loadAll,0)}
     }else{
@@ -389,8 +419,112 @@ textarea.field{min-height:90px;resize:vertical}
       if(err){setSub("Lỗi tải dữ liệu: "+errText(err));return}
       S.contacts=r[0].data||[];S.orgs=r[1].data||[];S.depts=r[2].data||[];
       rebuild();render();
+      return ensureUrls().then(function(changed){if(changed)render()});
     },function(e){setSub("Lỗi mạng: "+errText(e))});
   }
+
+  /* ---------- ảnh khuôn mặt ---------- */
+  // Ảnh nằm trong bucket riêng tư; app xin link tạm (1 giờ) để hiện, nên không ai có link vĩnh viễn.
+  function ensureUrls(){
+    var now=Date.now(), need=[];
+    S.contacts.forEach(function(c){
+      var u=c.photo_path&&S.urls[c.photo_path];
+      if(c.photo_path&&(!u||u.exp<now)&&need.indexOf(c.photo_path)<0)need.push(c.photo_path);
+    });
+    if(!need.length)return Promise.resolve(false);
+    return sb.storage.from(BUCKET).createSignedUrls(need,3600).then(function(r){
+      if(r.error||!r.data)return false;
+      var got=false;
+      r.data.forEach(function(x){if(x.signedUrl){S.urls[x.path]={url:x.signedUrl,exp:now+50*60000};got=true}});
+      return got;
+    },function(){return false});
+  }
+  function initial(name){
+    var w=(name||"?").trim().split(/\s+/);
+    return (w[w.length-1].charAt(0)||"?").toUpperCase();
+  }
+  function avatar(c,onZoom){
+    var u=c.photo_path&&S.urls[c.photo_path];
+    var box=el("div","avatar"+(u?" has":""));
+    if(u){
+      var im=document.createElement("img");
+      im.src=u.url;im.alt="Ảnh "+c.name;im.loading="lazy";im.decoding="async";
+      im.onerror=function(){delete S.urls[c.photo_path];box.className="avatar";box.textContent=initial(c.name)};
+      box.appendChild(im);
+      if(onZoom)box.addEventListener("click",function(ev){ev.stopPropagation();onZoom()});
+    }else box.textContent=initial(c.name);
+    return box;
+  }
+  function openLightbox(c){
+    var u=c.photo_path&&S.urls[c.photo_path];if(!u)return;
+    var lb=$("lightbox");lb.textContent="";
+    var im=document.createElement("img");im.src=u.url;im.alt="Ảnh "+c.name;lb.appendChild(im);
+    var p=el("p",null,c.name);
+    if(c.features)p.appendChild(el("small",null,c.features));
+    lb.appendChild(p);lb.classList.add("open");
+  }
+  $("lightbox").addEventListener("click",function(){$("lightbox").classList.remove("open")});
+
+  function viaImg(file){
+    return new Promise(function(res,rej){
+      var u=URL.createObjectURL(file), im=new Image();
+      im.onload=function(){URL.revokeObjectURL(u);res(im)};
+      im.onerror=function(){URL.revokeObjectURL(u);rej(new Error("Không đọc được ảnh này."))};
+      im.src=u;
+    });
+  }
+  function loadBitmap(file){
+    if(window.createImageBitmap)return createImageBitmap(file,{imageOrientation:"from-image"}).catch(function(){return viaImg(file)});
+    return viaImg(file);
+  }
+  // Thu nhỏ về tối đa 640px cạnh dài, JPEG ~60 KB, để tiết kiệm 1 GB của gói Free.
+  function shrink(file){
+    return loadBitmap(file).then(function(im){
+      var k=Math.min(1,640/Math.max(im.width,im.height));
+      var cw=Math.max(1,Math.round(im.width*k)), ch=Math.max(1,Math.round(im.height*k));
+      var cv=document.createElement("canvas");cv.width=cw;cv.height=ch;
+      var cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cw,ch);cx.drawImage(im,0,0,cw,ch);
+      if(im.close)im.close();
+      return new Promise(function(res,rej){
+        cv.toBlob(function(b){b?res(b):rej(new Error("Không xử lý được ảnh này."))},"image/jpeg",0.82);
+      });
+    });
+  }
+  function uuid(){
+    return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2);
+  }
+  function dropFile(path){
+    if(!path)return Promise.resolve();
+    return sb.storage.from(BUCKET).remove([path]).then(function(){},function(){});
+  }
+  function setPreview(){
+    var box=$("p-prev");box.textContent="";box.className="avatar big";
+    var src=null;
+    if(photoBlob){
+      if(photoObj)URL.revokeObjectURL(photoObj);
+      photoObj=URL.createObjectURL(photoBlob);src=photoObj;
+    }else if(editC&&editC.photo_path&&!photoCleared){
+      var u=S.urls[editC.photo_path];if(u)src=u.url;
+    }
+    if(src){var im=document.createElement("img");im.src=src;im.alt="Ảnh";box.appendChild(im)}
+    else box.textContent=initial($("f-name").value);
+    $("p-clear").hidden=!(photoBlob||(editC&&editC.photo_path&&!photoCleared));
+  }
+  function onPick(id){
+    $(id).addEventListener("change",function(){
+      var f=$(id).files&&$(id).files[0];$(id).value="";
+      if(!f)return;
+      $("c-err").textContent="";
+      shrink(f).then(function(b){photoBlob=b;photoCleared=false;setPreview()},function(e){$("c-err").textContent=errText(e)});
+    });
+  }
+  onPick("p-file");onPick("p-file-cam");
+  $("p-cam").addEventListener("click",function(){$("p-file-cam").click()});
+  $("p-pick").addEventListener("click",function(){$("p-file").click()});
+  $("p-clear").addEventListener("click",function(){
+    photoBlob=null;photoCleared=!!(editC&&editC.photo_path);setPreview();
+  });
+  $("f-name").addEventListener("input",function(){if(!photoBlob&&!(editC&&editC.photo_path&&!photoCleared))setPreview()});
 
   /* ---------- tab ---------- */
   function setTab(t){
@@ -441,7 +575,7 @@ textarea.field{min-height:90px;resize:vertical}
       if(st==="open"){if(c.status==="archived")return false}else if(c.status!==st)return false;
       if(!q)return true;
       var o=c.organization_id?S.orgById[c.organization_id]:null, d=c.department_id?S.deptById[c.department_id]:null;
-      var hay=[c.name,c.title,c.phone,c.email,c.source,c.notes,(c.tags||[]).join(" "),o?o.name:"",d?d.name:""].join(" ").toLowerCase();
+      var hay=[c.name,c.title,c.phone,c.email,c.source,c.features,c.notes,(c.tags||[]).join(" "),o?o.name:"",d?d.name:""].join(" ").toLowerCase();
       return hay.indexOf(q)>=0;
     });
     var s=$("sort").value;
@@ -472,8 +606,10 @@ textarea.field{min-height:90px;resize:vertical}
       var card=el("article","card");
       var main=el("div","card-main");main.tabIndex=0;main.setAttribute("role","button");
       main.setAttribute("aria-label","Sửa "+c.name);
+      main.appendChild(avatar(c,function(){openLightbox(c)}));
       var who=el("div","who");who.appendChild(el("h3",null,c.name));
       var u=unitText(c);if(u)who.appendChild(el("p",null,u));
+      if(c.features)who.appendChild(el("p","feat",c.features));
       main.appendChild(who);
       var dots=el("div","dots");dots.setAttribute("aria-label","Độ thân "+(c.closeness||1)+" trên 3");
       for(var i=1;i<=3;i++)dots.appendChild(el("span","dot"+(i<=(c.closeness||1)?" on":"")));
@@ -593,6 +729,9 @@ textarea.field{min-height:90px;resize:vertical}
     $("f-kind").value=c&&c.kind?c.kind:CONTACT_KINDS[0];
     $("f-close").value=String(c&&c.closeness?c.closeness:2);
     $("f-source").value=c?c.source||"":"";
+    $("f-feat").value=c?c.features||"":"";
+    $("f-met").value=c?c.met_on||"":"";
+    photoBlob=null;photoCleared=false;setPreview();
     $("f-last").value=c?c.last_contacted||"":"";
     $("f-next").value=c?c.next_contact||"":"";
     $("f-freq").value=String(c&&c.freq_days?c.freq_days:0);
@@ -604,7 +743,11 @@ textarea.field{min-height:90px;resize:vertical}
     $("ov-contact").classList.add("open");
     if(!c)setTimeout(function(){$("f-name").focus()},0);
   }
-  function closeContact(){$("ov-contact").classList.remove("open");editC=null}
+  function closeContact(){
+    $("ov-contact").classList.remove("open");editC=null;
+    photoBlob=null;photoCleared=false;
+    if(photoObj){URL.revokeObjectURL(photoObj);photoObj=null}
+  }
   $("c-cancel").addEventListener("click",closeContact);
   $("ov-contact").addEventListener("click",function(e){if(e.target===$("ov-contact"))closeContact()});
 
@@ -613,9 +756,18 @@ textarea.field{min-height:90px;resize:vertical}
     var name=$("f-name").value.trim();
     if(!name){$("c-err").textContent="Cần nhập tên.";return}
     $("c-err").textContent="";$("c-save").disabled=true;
-    var orgId=null, deptId=null;
+    var orgId=null, deptId=null, newPath=null, saved=false;
+    var oldPath=editC?editC.photo_path:null;
     var chain=Promise.resolve();
     chain=chain.then(function(){
+      if(!photoBlob)return;
+      if(!uid)throw new Error("Phiên đăng nhập đã hết. Đăng nhập lại rồi lưu.");
+      var p=uid+"/"+uuid()+".jpg";
+      return sb.storage.from(BUCKET).upload(p,photoBlob,{contentType:"image/jpeg",cacheControl:"3600"}).then(function(r){
+        if(r.error)throw r.error;
+        newPath=p;
+      });
+    }).then(function(){
       var ov=$("f-org").value;
       if(ov==="__new__"){
         var n=$("f-neworg").value.trim();
@@ -645,21 +797,32 @@ textarea.field{min-height:90px;resize:vertical}
         name:name,organization_id:orgId,department_id:deptId,
         title:nullIfEmpty($("f-title").value),phone:nullIfEmpty($("f-phone").value),email:nullIfEmpty($("f-email").value),
         kind:$("f-kind").value,closeness:Number($("f-close").value),source:nullIfEmpty($("f-source").value),
+        features:nullIfEmpty($("f-feat").value),met_on:$("f-met").value||null,
         last_contacted:last,next_contact:next,freq_days:freq||null,status:$("f-stat").value,
         tags:tags,notes:nullIfEmpty($("f-notes").value),updated_at:new Date().toISOString()
       };
+      if(newPath)row.photo_path=newPath;
+      else if(photoCleared)row.photo_path=null;
       return editC?sb.from("contacts").update(row).eq("id",editC.id):sb.from("contacts").insert(row);
     }).then(function(r){
       if(r&&r.error)throw r.error;
-      closeContact();toast("Đã lưu");return loadAll();
-    }).catch(function(e){$("c-err").textContent=errText(e)}).then(function(){$("c-save").disabled=false});
+      saved=true;
+      var gone=(newPath||photoCleared)?oldPath:null;
+      closeContact();toast("Đã lưu");
+      return dropFile(gone).then(loadAll);
+    }).catch(function(e){
+      $("c-err").textContent=errText(e);
+      if(newPath&&!saved)return dropFile(newPath);
+    }).then(function(){$("c-save").disabled=false});
   });
   $("c-del").addEventListener("click",function(){
     if(!editC)return;
     if(!confirmC){confirmC=true;$("c-del").textContent="Bấm lần nữa để xoá hẳn";return}
+    var gone=editC.photo_path;
     sb.from("contacts").delete().eq("id",editC.id).then(function(r){
       if(r.error){$("c-err").textContent=errText(r.error);return}
-      closeContact();toast("Đã xoá");loadAll();
+      closeContact();toast("Đã xoá");
+      dropFile(gone).then(loadAll);
     });
   });
 
@@ -777,7 +940,8 @@ textarea.field{min-height:90px;resize:vertical}
 
   document.addEventListener("keydown",function(e){
     if(e.key!=="Escape")return;
-    if($("ov-dept").classList.contains("open"))closeDept();
+    if($("lightbox").classList.contains("open"))$("lightbox").classList.remove("open");
+    else if($("ov-dept").classList.contains("open"))closeDept();
     else if($("ov-org").classList.contains("open"))closeOrg();
     else closeContact();
   });
@@ -785,11 +949,11 @@ textarea.field{min-height:90px;resize:vertical}
   /* ---------- xuất CSV ---------- */
   function csvEsc(v){v=v==null?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
   $("export").addEventListener("click",function(){
-    var head=["Tên","Tổ chức","Khoa","Chức danh","Điện thoại","Email","Loại","Độ thân","Nguồn quen biết","Liên lạc gần nhất","Liên lạc kế tiếp","Nhịp (ngày)","Trạng thái","Tag","Ghi chú"];
+    var head=["Tên","Tổ chức","Khoa","Chức danh","Điện thoại","Email","Loại","Độ thân","Nguồn quen biết","Liên lạc gần nhất","Liên lạc kế tiếp","Nhịp (ngày)","Trạng thái","Tag","Ghi chú","Đặc điểm nhận dạng","Gặp lần đầu","Có ảnh"];
     var lines=[head.join(",")];
     S.contacts.slice().sort(function(a,b){return a.name.localeCompare(b.name,"vi")}).forEach(function(c){
       var o=c.organization_id?S.orgById[c.organization_id]:null, d=c.department_id?S.deptById[c.department_id]:null;
-      lines.push([c.name,o?o.name:"",d?d.name:"",c.title,c.phone,c.email,c.kind,c.closeness,c.source,c.last_contacted,c.next_contact,c.freq_days,c.status,(c.tags||[]).join("; "),c.notes].map(csvEsc).join(","));
+      lines.push([c.name,o?o.name:"",d?d.name:"",c.title,c.phone,c.email,c.kind,c.closeness,c.source,c.last_contacted,c.next_contact,c.freq_days,c.status,(c.tags||[]).join("; "),c.notes,c.features,c.met_on,c.photo_path?"Có":""].map(csvEsc).join(","));
     });
     var blob=new Blob(["﻿"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
     var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="so-lien-he-"+today()+".csv";
